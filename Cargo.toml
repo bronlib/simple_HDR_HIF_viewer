@@ -1,0 +1,48 @@
+[package]
+name = "simple_HDR_HIF_viewer"
+edition = "2024"
+publish = false
+
+[lints]
+
+[dependencies]
+wgpu = "31.0.1"
+winit = { version = "0.30.8", features = ["android-native-activity"] }
+bytemuck = "1"
+half = { version = "2", features = ["bytemuck"] }
+heic-decoder = "0.1.0"
+numrs2 = "0.4.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+env_logger = "0.11"
+pollster = "1.0"
+rfd = "0.15"
+
+# macOS: observe screen-parameter changes to re-query HDR info (winit has no event for it).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.3"
+objc2-foundation = { version = "0.3.2", features = [
+    "NSNotification",
+    "NSOperation",
+    "NSString",
+] }
+block2 = "0.6.2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook = "0.1.5"
+wasm-bindgen = "0.2.127"
+wasm-bindgen-futures = "0.4.77"
+web-sys = { version = "0.3.104", features = [
+    "console",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "Location",
+    "Window",
+] }
+
+numrs2  = "0.4.1" # only if you're loading from a numrs2 Array
+rayon = "1" # optional, only for the parallel packing version
+
+
+heic-decoder = "0.1.0"
