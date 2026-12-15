@@ -60,7 +60,38 @@ impl ImageArray {
 
 
     pub fn array(&self) -> &Array<f64> { &self.0 }
-    pub fn into_array(self) -> Array<f64> { self.0 }
+
+    pub fn to_rgb10a2(&self)->(usize, usize, Vec<u32>){
+        let shape = self.shape();
+        let height = shape[0];
+        let width = shape[1];
+        let flat =self.to_f32().to_vec();
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 1023.0 + 0.5) as u32;
+        let rgb = flat.chunks_exact(3)
+        .map(|p| q(p[0]) | (q(p[1]) << 10) | (q(p[2]) << 20) | (3 << 30)) // A = 3 (opaque)
+        .collect();
+        (width, height, rgb)
+    }
+
+    pub fn to_half_f16(&self)->(usize, usize, Vec<half::f16>){
+        let shape = self.shape();
+        let (height, width) = (shape[0], shape[1]);
+        let rgb = self.to_f32().to_vec();
+        let rgb10 = rgb
+            .chunks_exact(3)
+            .flat_map(|p| {
+                [
+                    half::f16::from_f32(p[0]),
+                    half::f16::from_f32(p[1]),
+                    half::f16::from_f32(p[2]),
+                    half::f16::ONE,
+                ]
+            })
+            .collect();
+           (width, height, rgb10)
+
+    }
+
 }
 
 
@@ -107,5 +138,38 @@ pub fn numrs2triplet(image: &ImageArray) -> (usize, usize, Vec<f32>, Vec<f32>, V
     (w, h, r, g, b)
 }
 
+
+fn pack_from_numrs2(arr: &Array<f32>) -> (usize, usize, Vec<u32>) {
+    let shape = arr.shape();
+    let height = shape[0];
+    let width = shape[1];
+
+    let flat = arr.to_vec();
+    (width, height, pack_rgb10a2(&flat))
+}
+
+
+
+/// Pack interleaved f32 RGB (0..1) into Rgb10a2Unorm.
+/// Layout (little-endian u32): R bits 0-9, G 10-19, B 20-29, A 30-31.
+fn pack_rgb10a2(rgb: &[f32]) -> Vec<u32> {
+    let q = |v: f32| (v.clamp(0.0, 1.0) * 1023.0 + 0.5) as u32;
+    rgb.chunks_exact(3)
+    .map(|p| q(p[0]) | (q(p[1]) << 10) | (q(p[2]) << 20) | (3 << 30)) // A = 3 (opaque)
+    .collect()
+}
+
+
+
+#[cfg(test)]
+pub mod tests {
+   
+    use numrs2::prelude::Array;
+
+
+
+
+
+}
 
 

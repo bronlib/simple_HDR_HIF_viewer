@@ -10,7 +10,14 @@ use super::image_array::{ColorError, ImageArray, triplet2numrs2};
 use crate::image_transforms::filters::{upsample_420, upsample_422};
 use crate::image_transforms::transfer_functions::Transfer;
 
-pub(crate) fn decode_heif2yuv_e_domain(
+pub struct RgbImageNits {
+    pub  width: u32,
+    pub  height: u32,
+    pub  rgba16: Vec<half::f16>,
+    pub  source_peak_nits: f32,
+}
+
+pub  fn decode_heif2yuv_e_domain(
     name: &PathBuf,
 ) -> Result<(Option<ColorInfo>, ImageArray), Box<dyn std::error::Error>> {
     let data = fs::read(&name)?;
@@ -71,7 +78,7 @@ pub(crate) fn decode_heif2yuv_e_domain(
     Ok((color_info, ycbcr))
 }
 
-pub(crate) fn decode_heif2rgb_o_domain(
+pub fn decode_heif2rgb_o_domain(
     name: &PathBuf,
 ) -> Result<(ImageArray, Option<u16>), Box<dyn std::error::Error>> {
     let (color_info, yuv) = decode_heif2yuv_e_domain(name)?;
@@ -131,3 +138,28 @@ pub(crate) fn decode_heif2rgb_o_domain(
         Ok((rgb, source_transfer))
     }
 }
+
+
+pub fn create_decoded_hif( path: &PathBuf)-> Result<RgbImageNits, String>{
+
+
+    let (decoded, source_transfer) =
+        decode_heif2rgb_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
+    let source_peak_nits: f32 = match source_transfer.unwrap_or(13) {
+        16 => 10_000.0, // PQ EOTF output is normalized to 10,000 nits.
+        18 => 1_000.0,  // HLG scene-light output is normalized to 1,000 nits here.
+        _ => 203.0,     // Treat SDR reference white as 203 nits on HDR outputs.
+    };
+
+    let (w, h, rgba16) = decoded.to_half_f16();
+    let width:u32 = w as u32;
+    let height:u32 = h as u32;
+    Ok(RgbImageNits {
+        width,
+        height,
+        rgba16,
+        source_peak_nits,
+    })
+    
+}
+

@@ -17,7 +17,7 @@ use std::{
     sync::Arc,
 };
 
-use image_transforms::decode_hif::decode_heif2rgb_o_domain;
+use image_transforms::decode_hif::{decode_heif2rgb_o_domain, create_decoded_hif, RgbImageNits};
 
 use winit::{
     application::ApplicationHandler,
@@ -111,7 +111,7 @@ fn decode_hif(path: &Path) -> Result<DecodedHif, String> {
 fn upload_hif_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    image: &DecodedHif,
+    image: &RgbImageNits,
 ) -> wgpu::Texture {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("linear BT.2020 HIF image"),
@@ -415,7 +415,7 @@ impl State {
 
 
 
-        let decoded = decode_hif(&image_path).expect("failed to decode A6704205.HIF");
+        let decoded = create_decoded_hif(&image_path).expect("failed to decode A6704205.HIF");
         let image_width = decoded.width;
         let image_height = decoded.height;
         let source_peak_nits = decoded.source_peak_nits;
@@ -555,9 +555,9 @@ impl State {
         self.surface.configure(&self.device, &self.config);
     }
 
-    fn load_hif(&mut self, path: &Path) -> Result<(), String> {
-        let decoded = decode_hif(path)?;
-        let texture = upload_hif_texture(&self.device, &self.queue, &decoded);
+    fn load_hif(&mut self, path: &PathBuf) -> Result<(), String> {
+        let decoded = create_decoded_hif(&path)?;
+        let texture = upload_hif_texture(&self.device, &self.queue,&decoded);
         let view = texture.create_view(&Default::default());
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("selected HIF image"),
