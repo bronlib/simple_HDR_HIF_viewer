@@ -70,44 +70,6 @@ fn report_display_hdr_info(source: &str, info: &wgpu::DisplayHdrInfo) {
     ));
 }
 
-struct DecodedHif {
-    width: u32,
-    height: u32,
-    rgba16: Vec<half::f16>,
-    source_peak_nits: f32,
-}
-
-fn decode_hif(path: &Path) -> Result<DecodedHif, String> {
-    let (decoded, source_transfer) =
-        decode_heif2rgb_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
-    let source_peak_nits: f32 = match source_transfer.unwrap_or(13) {
-        16 => 10_000.0, // PQ EOTF output is normalized to 10,000 nits.
-        18 => 1_000.0,  // HLG scene-light output is normalized to 1,000 nits here.
-        _ => 203.0,     // Treat SDR reference white as 203 nits on HDR outputs.
-    };
-    let shape = decoded.shape();
-    let (height, width) = (shape[0] as u32, shape[1] as u32);
-    let rgb = decoded.to_f32().to_vec();
-    let rgba16 = rgb
-        .chunks_exact(3)
-        .flat_map(|p| {
-            [
-                half::f16::from_f32(p[0]),
-                half::f16::from_f32(p[1]),
-                half::f16::from_f32(p[2]),
-                half::f16::ONE,
-            ]
-        })
-        .collect();
-
-    Ok(DecodedHif {
-        width,
-        height,
-        rgba16,
-        source_peak_nits,
-    })
-}
-
 fn upload_hif_texture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
