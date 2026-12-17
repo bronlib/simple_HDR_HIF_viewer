@@ -7,7 +7,7 @@ struct Params {
     image_aspect: f32,
     surface_aspect: f32,
     source_peak_nits: f32,
-    _padding0: u32,
+    rotation: u32,
     _padding1: u32,
     _padding2: u32,
 }
@@ -90,14 +90,16 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     // The decoder supplies linear BT.2020. Restore the source transfer's
     // luminance scale, then encode for the selected output surface color space.
     var uv = in.uv;
-    if params.surface_aspect > params.image_aspect {
-        uv.x = (uv.x - 0.5) * (params.surface_aspect / params.image_aspect) + 0.5;
+    let image_aspect = select(params.image_aspect, 1.0 / params.image_aspect, params.rotation == 1u);
+    if params.surface_aspect > image_aspect {
+        uv.x = (uv.x - 0.5) * (params.surface_aspect / image_aspect) + 0.5;
     } else {
-        uv.y = (uv.y - 0.5) * (params.image_aspect / params.surface_aspect) + 0.5;
+        uv.y = (uv.y - 0.5) * (image_aspect / params.surface_aspect) + 0.5;
     }
     var nits_2020 = vec3f(0.0);
     if all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0)) {
-        let linear_2020 = textureSample(image_texture, image_sampler, uv).rgb;
+        let source_uv = select(uv, vec2f(uv.y, 1.0 - uv.x), params.rotation == 1u);
+        let linear_2020 = textureSample(image_texture, image_sampler, source_uv).rgb;
         nits_2020 = linear_2020 * params.source_peak_nits;
     }
 

@@ -1,10 +1,6 @@
-
-
 use numrs2::array::Array;
 
-
-use super::image_array::{ImageArray, ColorError};
-
+use super::image_array::{ColorError, ImageArray};
 
 // ============================================================
 // 3. One trait for every transform, plus a chainable pipeline
@@ -18,7 +14,9 @@ pub trait Transform {
 pub struct Pipeline(Vec<Box<dyn Transform>>);
 
 impl Pipeline {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn then(mut self, t: impl Transform + 'static) -> Self {
         self.0.push(Box::new(t));
         self
@@ -26,9 +24,11 @@ impl Pipeline {
 }
 
 impl Transform for Pipeline {
-     fn apply(&self, img: &ImageArray) -> Result<ImageArray, ColorError> {
+    fn apply(&self, img: &ImageArray) -> Result<ImageArray, ColorError> {
         let mut cur = img.clone();
-        for t in &self.0 { cur = t.apply(&cur)?; }
+        for t in &self.0 {
+            cur = t.apply(&cur)?;
+        }
         Ok(cur)
     }
 }
@@ -43,19 +43,31 @@ struct M3([[f64; 3]; 3]);
 impl M3 {
     fn mul(&self, o: &M3) -> M3 {
         let mut r = [[0.0; 3]; 3];
-        for i in 0..3 { for j in 0..3 { for k in 0..3 {
-            r[i][j] += self.0[i][k] * o.0[k][j];
-        }}}
+        for i in 0..3 {
+            for j in 0..3 {
+                for k in 0..3 {
+                    r[i][j] += self.0[i][k] * o.0[k][j];
+                }
+            }
+        }
         M3(r)
     }
     fn mul_vec(&self, v: [f64; 3]) -> [f64; 3] {
         let mut r = [0.0; 3];
-        for i in 0..3 { for k in 0..3 { r[i] += self.0[i][k] * v[k]; } }
+        for i in 0..3 {
+            for k in 0..3 {
+                r[i] += self.0[i][k] * v[k];
+            }
+        }
         r
     }
     fn transpose(&self) -> M3 {
         let mut r = [[0.0; 3]; 3];
-        for i in 0..3 { for j in 0..3 { r[j][i] = self.0[i][j]; } }
+        for i in 0..3 {
+            for j in 0..3 {
+                r[j][i] = self.0[i][j];
+            }
+        }
         M3(r)
     }
     fn inv(&self) -> Result<M3, ColorError> {
@@ -63,18 +75,26 @@ impl M3 {
         let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
             - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
             + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
-        if det.abs() < 1e-12 { return Err(ColorError::SingularMatrix); }
+        if det.abs() < 1e-12 {
+            return Err(ColorError::SingularMatrix);
+        }
         let d = 1.0 / det;
         Ok(M3([
-            [ (a[1][1]*a[2][2] - a[1][2]*a[2][1]) * d,
-              -(a[0][1]*a[2][2] - a[0][2]*a[2][1]) * d,
-              (a[0][1]*a[1][2] - a[0][2]*a[1][1]) * d],
-            [-(a[1][0]*a[2][2] - a[1][2]*a[2][0]) * d,
-             (a[0][0]*a[2][2] - a[0][2]*a[2][0]) * d,
-             -(a[0][0]*a[1][2] - a[0][2]*a[1][0]) * d],
-            [ (a[1][0]*a[2][1] - a[1][1]*a[2][0]) * d,
-              -(a[0][0]*a[2][1] - a[0][1]*a[2][0]) * d,
-              (a[0][0]*a[1][1] - a[0][1]*a[1][0]) * d],
+            [
+                (a[1][1] * a[2][2] - a[1][2] * a[2][1]) * d,
+                -(a[0][1] * a[2][2] - a[0][2] * a[2][1]) * d,
+                (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * d,
+            ],
+            [
+                -(a[1][0] * a[2][2] - a[1][2] * a[2][0]) * d,
+                (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * d,
+                -(a[0][0] * a[1][2] - a[0][2] * a[1][0]) * d,
+            ],
+            [
+                (a[1][0] * a[2][1] - a[1][1] * a[2][0]) * d,
+                -(a[0][0] * a[2][1] - a[0][1] * a[2][0]) * d,
+                (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * d,
+            ],
         ]))
     }
     fn to_array(&self) -> Array<f64> {
@@ -110,7 +130,11 @@ fn rgb2xyz_conv_mat(p: [[f64; 4]; 2]) -> Result<M3, ColorError> {
     let v = mrgb_inv.mul_vec(mw);
 
     let mut out = mrgb_inv;
-    for i in 0..3 { for j in 0..3 { out.0[i][j] /= v[i]; } }
+    for i in 0..3 {
+        for j in 0..3 {
+            out.0[i][j] /= v[i];
+        }
+    }
     out.inv()
 }
 
@@ -118,13 +142,10 @@ fn rgb2xyz_conv_mat(p: [[f64; 4]; 2]) -> Result<M3, ColorError> {
 // Public vocabulary: primaries, typed transforms, builders
 // ============================================================
 
-
-
 #[derive(Clone, Copy, Debug)]
 pub struct Chromaticities {
     pub xy: [[f64; 4]; 2],
 }
-
 
 pub trait Primaries {
     fn coords(&self) -> [[f64; 4]; 2];
@@ -137,16 +158,12 @@ impl Primaries for Chromaticities {
     }
 }
 
-
 // BT.2020
 pub struct BT2020;
 
 impl Primaries for BT2020 {
     fn coords(&self) -> [[f64; 4]; 2] {
-        [
-            [0.708, 0.170, 0.131, 0.3127],
-            [0.292, 0.797, 0.046, 0.3290],
-        ]
+        [[0.708, 0.170, 0.131, 0.3127], [0.292, 0.797, 0.046, 0.3290]]
     }
 }
 
@@ -155,27 +172,18 @@ pub struct BT709;
 
 impl Primaries for BT709 {
     fn coords(&self) -> [[f64; 4]; 2] {
-        [
-            [0.640, 0.300, 0.150, 0.3127],
-            [0.330, 0.600, 0.060, 0.3290],
-        ]
+        [[0.640, 0.300, 0.150, 0.3127], [0.330, 0.600, 0.060, 0.3290]]
     }
 }
-
 
 // BT.709
 pub struct DCIP3;
 
 impl Primaries for DCIP3 {
     fn coords(&self) -> [[f64; 4]; 2] {
-        [
-            [0.680, 0.265, 0.150, 0.3140],
-            [0.320, 0.690, 0.060, 0.3510],
-        ]
+        [[0.680, 0.265, 0.150, 0.3140], [0.320, 0.690, 0.060, 0.3510]]
     }
 }
-
-
 
 macro_rules! linear_transform {
     ($($(#[$doc:meta])* $name:ident),* $(,)?) => {$(
@@ -204,11 +212,7 @@ linear_transform! {
     F2T,
 }
 
-
-
 ////--helpers
-
-
 
 pub struct Mappings {
     rgb2xyz: M3,
@@ -218,9 +222,7 @@ pub struct Mappings {
 }
 
 impl Mappings {
-    pub fn new<F: Primaries>(
-         p: &F,
-    ) -> Result<Self, ColorError> {
+    pub fn new<F: Primaries>(p: &F) -> Result<Self, ColorError> {
         let rgb2xyz = rgb2xyz_conv_mat(p.coords())?;
         let xyz2rgb = rgb2xyz.inv()?;
 
@@ -234,13 +236,26 @@ impl Mappings {
         ]);
         let ycbcr2rgb = rgb2ycbcr.inv()?;
 
-        Ok(Self { rgb2xyz, xyz2rgb, rgb2ycbcr, ycbcr2rgb })
+        Ok(Self {
+            rgb2xyz,
+            xyz2rgb,
+            rgb2ycbcr,
+            ycbcr2rgb,
+        })
     }
 
-    pub fn rgb_to_xyz(&self) -> RgbToXyz { RgbToXyz(self.rgb2xyz) }
-    pub fn xyz_to_rgb(&self) -> XyzToRgb { XyzToRgb(self.xyz2rgb) }
-    pub fn rgb_to_ycbcr(&self) -> RgbToYCbCr { RgbToYCbCr(self.rgb2ycbcr) }
-    pub fn ycbcr_to_rgb(&self) -> YCbCrToRgb { YCbCrToRgb(self.ycbcr2rgb) }
+    pub fn rgb_to_xyz(&self) -> RgbToXyz {
+        RgbToXyz(self.rgb2xyz)
+    }
+    pub fn xyz_to_rgb(&self) -> XyzToRgb {
+        XyzToRgb(self.xyz2rgb)
+    }
+    pub fn rgb_to_ycbcr(&self) -> RgbToYCbCr {
+        RgbToYCbCr(self.rgb2ycbcr)
+    }
+    pub fn ycbcr_to_rgb(&self) -> YCbCrToRgb {
+        YCbCrToRgb(self.ycbcr2rgb)
+    }
 }
 
 pub struct Conversions {
@@ -248,10 +263,7 @@ pub struct Conversions {
 }
 
 impl Conversions {
-    pub fn new<F: Primaries, T: Primaries>(
-        a:&F,
-        b:&T,
-    ) -> Result<Self, ColorError> {
+    pub fn new<F: Primaries, T: Primaries>(a: &F, b: &T) -> Result<Self, ColorError> {
         let ma = Mappings::new(a)?;
         let mb = Mappings::new(b)?;
         Ok(Self {
@@ -259,7 +271,9 @@ impl Conversions {
         })
     }
 
-    pub fn rgb_to_rgb(&self) -> F2T { F2T(self.rgb2rgb) }
+    pub fn rgb_to_rgb(&self) -> F2T {
+        F2T(self.rgb2rgb)
+    }
 }
 
 /// CIE XYZ -> CIE 1976 u'v' with luminance Y.
@@ -283,15 +297,16 @@ impl Transform for YupvpToXyz {
 }
 
 /// Create an XYZ -> Y u'v' transform for use in a [`Pipeline`].
-pub fn xyz_to_yupvp() -> XyzToYupvp { XyzToYupvp }
+pub fn xyz_to_yupvp() -> XyzToYupvp {
+    XyzToYupvp
+}
 
 /// Create a Y u'v' -> XYZ transform for use in a [`Pipeline`].
-pub fn yupvp_to_xyz() -> YupvpToXyz { YupvpToXyz }
+pub fn yupvp_to_xyz() -> YupvpToXyz {
+    YupvpToXyz
+}
 
-pub fn xyz2yupvp(
-    xyz: &ImageArray,
-) -> Result<ImageArray, ColorError> {
-
+pub fn xyz2yupvp(xyz: &ImageArray) -> Result<ImageArray, ColorError> {
     let whitepoint_u = 0.1978f64;
     let whitepoint_v = 0.4683f64;
     let shape = xyz.shape();
@@ -303,8 +318,10 @@ pub fn xyz2yupvp(
         let norm = x + y * 15.0 + z * 3.0;
 
         let (u, v) = if norm > 0.0 {
-            ((x * 4.0 / norm).clamp(0.0, 1.0),
-             (y * 9.0 / norm).clamp(0.0, 1.0))
+            (
+                (x * 4.0 / norm).clamp(0.0, 1.0),
+                (y * 9.0 / norm).clamp(0.0, 1.0),
+            )
         } else {
             (whitepoint_u.clamp(0.0, 1.0), whitepoint_v.clamp(0.0, 1.0))
         };
@@ -315,11 +332,7 @@ pub fn xyz2yupvp(
     ImageArray::new(Array::from_vec(output).reshape(&shape))
 }
 
-
-
-pub fn yupvp2xyz(
-    yuv: &ImageArray,
-) -> Result<ImageArray, ColorError> {
+pub fn yupvp2xyz(yuv: &ImageArray) -> Result<ImageArray, ColorError> {
     let whitepoint_u = 0.1978f64;
     let whitepoint_v = 0.4683f64;
     let shape = yuv.shape();
@@ -334,10 +347,7 @@ pub fn yupvp2xyz(
         // Match the Python fallback used when v == 0.
         let (x, z) = if v > 0.0 {
             let nom = 4.0 * v;
-            (
-                y * u * 9.0 / nom,
-                y * (12.0 - 3.0 * u - 20.0 * v) / nom,
-            )
+            (y * u * 9.0 / nom, y * (12.0 - 3.0 * u - 20.0 * v) / nom)
         } else {
             let nom = 4.0 * whitepoint_v;
             (
@@ -352,19 +362,14 @@ pub fn yupvp2xyz(
     ImageArray::new(Array::from_vec(output).reshape(&shape))
 }
 
-
-
-
-
 ////------
-
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
 
     use numrs2::prelude as np;
-    
+
     fn create_array() -> np::Array<f32> {
         let (w, h) = (256usize, 256usize);
         let mut rgb = Vec::with_capacity(w * h * 3);
@@ -377,9 +382,7 @@ pub mod tests {
         np::Array::from_vec(rgb).reshape(&[h, w, 3])
     }
 
-
-
-    pub fn see_working_cs(img: &ImageArray) -> Result<ImageArray, ColorError>{
+    pub fn see_working_cs(img: &ImageArray) -> Result<ImageArray, ColorError> {
         // let img = ImageArray::from_f32(&rgb_array_f32)?; // shape checked here, once
 
         let conv = Conversions::new(&BT2020, &BT709)?;
@@ -390,10 +393,5 @@ pub mod tests {
             .then(ycc.rgb_to_ycbcr()); // then to Y'CbCr
 
         pipeline.apply(&img)
-
     }
-
-
-
-
 }
