@@ -70,7 +70,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     };
 
     eframe::run_native(
-        "My egui App",
+        "Simple HDR HIF Viewer",
         options,
         Box::new(move |cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
