@@ -324,6 +324,13 @@ impl State {
         // makes visible. On web + `Rgba16Float` the extended spaces should be
         // advertised regardless of display HDR state, so seeing this there
         // means the capability query is under-reporting.
+        
+        println!(
+            "output selection: mode={}, format={:?}, color_space={:?}",
+            choice.shader_mode,
+            choice.format,
+            choice.color_space, // adjust if the field has a different name
+        );
 
         if matches!(choice.color_space, wgpu::SurfaceColorSpace::Auto)
             && forced.as_deref().is_some_and(|m| m != "srgb")
@@ -341,6 +348,8 @@ impl State {
         } else {
             "SDR"
         };
+        println!("In reporting: dynamic range: {:?}", dynamic_range);
+
         report(format_args!(
             "Configuring surface with {:?} + {:?} ({dynamic_range})",
             choice.format, choice.color_space,
