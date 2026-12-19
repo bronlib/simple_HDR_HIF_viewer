@@ -283,6 +283,13 @@ struct State {
     image_texture: wgpu::Texture,
     modifiers: ModifiersState,
     event_proxy: EventLoopProxy<UserEvent>,
+    image_aspect: f32,
+    zoom: f32,
+    view_center: [f32; 2],
+    #[cfg(not(target_arch = "wasm32"))]
+    touches: std::collections::BTreeMap<u64, winit::dpi::PhysicalPosition<f64>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    touch_start: Option<winit::dpi::PhysicalPosition<f64>>,
     #[cfg(not(target_arch = "wasm32"))]
     cursor_position: Option<winit::dpi::PhysicalPosition<f64>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -450,9 +457,9 @@ impl State {
             (image_width as f32 / image_height as f32).to_bits(),
             (config.width as f32 / config.height as f32).to_bits(),
             source_peak_nits.to_bits(),
-            0,
-            0,
-            0,
+            1.0f32.to_bits(),
+            0.5f32.to_bits(),
+            0.5f32.to_bits(),
         ];
         let params_buffer = wgpu::util::DeviceExt::create_buffer_init(
             &device,
@@ -555,6 +562,13 @@ impl State {
             image_texture,
             modifiers: ModifiersState::empty(),
             event_proxy,
+            image_aspect: image_width as f32 / image_height as f32,
+            zoom: 1.0,
+            view_center: [0.5, 0.5],
+            #[cfg(not(target_arch = "wasm32"))]
+            touches: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            touch_start: None,
             #[cfg(not(target_arch = "wasm32"))]
             cursor_position: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -571,6 +585,97 @@ impl State {
         self.queue
             .write_buffer(&self.params_buffer, 12, &aspect.to_ne_bytes());
         self.surface.configure(&self.device, &self.config);
+        self.update_view();
+    }
+
+    fn fit_scale(&self) -> [f32; 2] {
+        let aspect = self.config.width as f32 / self.config.height as f32;
+        if aspect > self.image_aspect {
+            [aspect / self.image_aspect, 1.0]
+        } else {
+            [1.0, self.image_aspect / aspect]
+        }
+    }
+
+    fn update_view(&mut self) {
+        let fit = self.fit_scale();
+        for (center, scale) in self.view_center.iter_mut().zip(fit) {
+            let half = scale / (2.0 * self.zoom);
+            *center = if half >= 0.5 { 0.5 } else { center.clamp(half, 1.0 - half) };
+        }
+        let values = [self.zoom, self.view_center[0], self.view_center[1]];
+        self.queue.write_buffer(&self.params_buffer, 20, bytemuck::cast_slice(&values));
+        self.window.request_redraw();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn move_view(&mut self, old: [f32; 2], new: [f32; 2], ratio: f32) {
+        let fit = self.fit_scale();
+        let zoom = (self.zoom * ratio).clamp(1.0, 16.0);
+        for axis in 0..2 {
+            let anchor = self.view_center[axis] + (old[axis] - 0.5) * fit[axis] / self.zoom;
+            self.view_center[axis] = anchor - (new[axis] - 0.5) * fit[axis] / zoom;
+        }
+        self.zoom = zoom;
+        self.update_view();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn touch_geometry(&self) -> Option<([f32; 2], f32)> {
+        let mut points = self.touches.values();
+        let a = points.next()?;
+        let b = points.next()?;
+        Some(([
+            ((a.x + b.x) * 0.5 / self.config.width as f64) as f32,
+            ((a.y + b.y) * 0.5 / self.config.height as f64) as f32,
+        ], (a.x - b.x).hypot(a.y - b.y) as f32))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_touch(&mut self, touch: winit::event::Touch) {
+        use winit::event::TouchPhase;
+        match touch.phase {
+            TouchPhase::Started => {
+                self.touches.insert(touch.id, touch.location);
+                self.touch_start = if self.touches.len() == 1 {
+                    Some(touch.location)
+                } else {
+                    self.last_tap = None;
+                    None
+                };
+            }
+            TouchPhase::Moved => {
+                let old_geometry = self.touch_geometry();
+                let Some(previous) = self.touches.get(&touch.id).copied() else { return };
+                if let Some(start) = self.touch_start {
+                    if (touch.location.x - start.x).hypot(touch.location.y - start.y)
+                        > 12.0 * self.window.scale_factor()
+                    {
+                        self.touch_start = None;
+                        self.last_tap = None;
+                    }
+                }
+                self.touches.insert(touch.id, touch.location);
+                if let (Some((old, d0)), Some((new, d1))) = (old_geometry, self.touch_geometry()) {
+                    if d0 > 1.0 && d1 > 1.0 { self.move_view(old, new, d1 / d0); }
+                } else if self.touches.len() == 1 && self.zoom > 1.0 {
+                    let normalize = |p: winit::dpi::PhysicalPosition<f64>| [
+                        p.x as f32 / self.config.width as f32,
+                        p.y as f32 / self.config.height as f32,
+                    ];
+                    self.move_view(normalize(previous), normalize(touch.location), 1.0);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                let is_tap = touch.phase == TouchPhase::Ended
+                    && self.touches.len() == 1 && self.touch_start.is_some();
+                self.touches.remove(&touch.id);
+                self.touch_start = None;
+                if is_tap && self.register_tap(touch.location, true) {
+                    self.open_hif_dialog();
+                }
+            }
+        }
     }
 
     fn load_hif(&mut self, path: &PathBuf) -> Result<(), String> {
@@ -597,6 +702,10 @@ impl State {
         });
 
         let image_aspect = decoded.width as f32 / decoded.height as f32;
+        self.image_aspect = image_aspect;
+        self.zoom = 1.0;
+        self.view_center = [0.5, 0.5];
+        self.update_view();
         self.queue
             .write_buffer(&self.params_buffer, 8, &image_aspect.to_ne_bytes());
         self.queue.write_buffer(
@@ -902,11 +1011,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
-            WindowEvent::Touch(touch) if touch.phase == winit::event::TouchPhase::Ended => {
-                if state.register_tap(touch.location, true) {
-                    state.open_hif_dialog();
-                }
-            }
+            WindowEvent::Touch(touch) => state.handle_touch(touch),
             WindowEvent::ModifiersChanged(modifiers) => {
                 state.modifiers = modifiers.state();
             }
