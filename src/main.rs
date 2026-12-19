@@ -320,7 +320,12 @@ impl State {
             */
         println!("Adapter: {:?}", adapter.get_info());
         let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
+            .request_device(&wgpu::DeviceDescriptor {
+                // Android GPUs may expose only the 16 KiB uniform binding minimum.
+                #[cfg(target_os = "android")]
+                required_limits: wgpu::Limits::downlevel_defaults(),
+                ..Default::default()
+            })
             .await
             .unwrap();
 
