@@ -268,6 +268,8 @@ impl State {
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
     ) -> State {
+
+        // GOOD Result:
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
@@ -275,6 +277,18 @@ impl State {
             })
             .await
             .unwrap();
+
+        /* BAD result:
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                compatible_surface: Some(&surface),
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+            */
+        println!("Adapter: {:?}", adapter.get_info());
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor::default())
             .await
