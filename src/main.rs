@@ -12,10 +12,14 @@
 //! Set `WGPU_BACKEND=vulkan` to force the backend.
 mod image_transforms;
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::mpsc::RecvError;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+use robius_file_picker::{FileDialog, LocalFile};
 
 use image_transforms::decode_hif::{decode_heif2rgb_o_domain, create_decoded_hif, RgbImageNits};
 
@@ -35,6 +39,29 @@ use winit::{
 
 #[cfg(target_os = "macos")]
 mod macos;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open_robius_dialog()->Result<LocalFile, RecvError> {
+    let (path_tx, path_rx) = std::sync::mpsc::channel();
+
+    FileDialog::new()
+        .add_filter("HIF pictures", &["HIF", "heif", "heic"])
+        .pick_file(move |result| {
+            if let Ok(Some(file)) = result {
+                match file.into_local_file() {
+                    Ok(local_file) => {
+                        let _ = path_tx.send(local_file);
+                    }
+                    Err(err) => eprintln!("Could not access selected file: {err}"),
+                }
+            }
+        })
+        .expect("failed to show file dialog");
+
+    path_rx.recv()
+
+}
+
 
 /// Print to stdout on native, the developer console on the web.
 fn report(msg: impl std::fmt::Display) {
@@ -387,18 +414,9 @@ impl State {
         };
         surface.configure(&device, &config);
 
-        // The shared decoder returns linear BT.2020 RGB; upload that directly.
-        let Some(image_path) = rfd::FileDialog::new()
-            .add_filter("HIF / HEIF images", &["hif", "heif", "heic"])
-            .pick_file()
-            else {
-                report(
-                    "  -> must select a file.",
-                );
-                panic!("must select a file");
-            };
-
-
+        let localfile = open_robius_dialog();
+        let selected_file : LocalFile = localfile.expect("failed to find file");
+        let image_path =  selected_file.path().to_path_buf();
 
         let decoded = create_decoded_hif(&image_path).expect("failed to decode A6704205.HIF");
         let image_width = decoded.width;
@@ -585,18 +603,18 @@ impl State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn open_hif_dialog(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("HIF / HEIF images", &["hif", "heif", "heic"])
-            .pick_file()
-        else {
-            return;
-        };
-
+        
+        let localfile = open_robius_dialog();
+        let selected_file : LocalFile = localfile.expect("failed to find file");
+        let path =  selected_file.path().to_path_buf();
         match self.load_hif(&path) {
             Ok(()) => report(format_args!("Loaded image: {}", path.display())),
             Err(error) => report(format_args!("Could not load {}: {error}", path.display())),
         }
+      
     }
+
+
 
     /// Re-query the display HDR info and log it if it changed.
     ///
