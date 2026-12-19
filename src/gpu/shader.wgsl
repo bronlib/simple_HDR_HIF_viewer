@@ -7,9 +7,15 @@ struct Params {
     image_aspect: f32,
     surface_aspect: f32,
     source_peak_nits: f32,
+<<<<<<< HEAD:src/gpu/shader.wgsl
     rotation: u32,
     _padding1: u32,
     _padding2: u32,
+=======
+    zoom: f32,
+    center_x: f32,
+    center_y: f32,
+>>>>>>> zoom:src/shader.wgsl
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -89,13 +95,23 @@ fn hlg_oetf(y: vec3f) -> vec3f {
 fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     // The decoder supplies linear BT.2020. Restore the source transfer's
     // luminance scale, then encode for the selected output surface color space.
+<<<<<<< HEAD:src/gpu/shader.wgsl
     var uv = in.uv;
     let image_aspect = select(params.image_aspect, 1.0 / params.image_aspect, params.rotation == 1u);
     if params.surface_aspect > image_aspect {
         uv.x = (uv.x - 0.5) * (params.surface_aspect / image_aspect) + 0.5;
     } else {
         uv.y = (uv.y - 0.5) * (image_aspect / params.surface_aspect) + 0.5;
+=======
+    var fit = vec2f(1.0);
+    if params.surface_aspect > params.image_aspect {
+        fit.x = params.surface_aspect / params.image_aspect;
+    } else {
+        fit.y = params.image_aspect / params.surface_aspect;
+>>>>>>> zoom:src/shader.wgsl
     }
+    let uv = (in.uv - vec2f(0.5)) * fit / params.zoom
+        + vec2f(params.center_x, params.center_y);
     var nits_2020 = vec3f(0.0);
     if all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0)) {
         let source_uv = select(uv, vec2f(uv.y, 1.0 - uv.x), params.rotation == 1u);

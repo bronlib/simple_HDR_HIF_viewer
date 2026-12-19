@@ -3,4 +3,8 @@ icon: "assets/Designer.png"
 android:
   manifest:
     application:
+<<<<<<< HEAD
       label: "HIF Viewer"
+=======
+      label: HIF_VIEWER
+>>>>>>> zoom
