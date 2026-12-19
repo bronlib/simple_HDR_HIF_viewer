@@ -285,6 +285,10 @@ struct State {
     params_buffer: wgpu::Buffer,
     image_texture: wgpu::Texture,
     modifiers: ModifiersState,
+    #[cfg(not(target_arch = "wasm32"))]
+    cursor_position: Option<winit::dpi::PhysicalPosition<f64>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    last_tap: Option<(std::time::Instant, winit::dpi::PhysicalPosition<f64>, bool)>,
     /// The most recent display info, so a re-query only logs on change.
     last_hdr_info: wgpu::DisplayHdrInfo,
 }
@@ -544,6 +548,10 @@ impl State {
             params_buffer,
             image_texture,
             modifiers: ModifiersState::empty(),
+            #[cfg(not(target_arch = "wasm32"))]
+            cursor_position: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            last_tap: None,
             // Seeded by the first main-thread query in `user_event`.
             last_hdr_info: wgpu::DisplayHdrInfo::default(),
         }
@@ -602,11 +610,24 @@ impl State {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn register_tap(&mut self, position: winit::dpi::PhysicalPosition<f64>, touch: bool) -> bool {
+        let now = std::time::Instant::now();
+        let scale = self.window.scale_factor();
+        let is_double = self.last_tap.is_some_and(|(previous, p, was_touch)| {
+            was_touch == touch
+                && now.duration_since(previous) <= std::time::Duration::from_millis(350)
+                && (position.x - p.x).hypot(position.y - p.y) <= 12.0 * scale
+        });
+        self.last_tap = if is_double { None } else { Some((now, position, touch)) };
+        is_double
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn open_hif_dialog(&mut self) {
         
         let localfile = open_robius_dialog();
-        let selected_file : LocalFile = localfile.expect("failed to find file");
-        let path =  selected_file.path().to_path_buf();
+        let Ok(selected_file) = localfile else { return };
+        let path = selected_file.path().to_path_buf();
         match self.load_hif(&path) {
             Ok(()) => report(format_args!("Loaded image: {}", path.display())),
             Err(error) => report(format_args!("Could not load {}: {error}", path.display())),
@@ -798,6 +819,27 @@ impl ApplicationHandler<UserEvent> for App {
             // The main signal for a monitor change. winit doesn't deliver it on
             // Wayland or web, so they won't react (see `requery_display_hdr_info`).
             WindowEvent::Moved(_) => state.requery_display_hdr_info("window moved"),
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::CursorMoved { position, .. } => state.cursor_position = Some(position),
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::CursorLeft { .. } => {
+                state.cursor_position = None;
+                state.last_tap = None;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::MouseInput { state: ElementState::Released, button: winit::event::MouseButton::Left, .. } => {
+                if let Some(position) = state.cursor_position {
+                    if state.register_tap(position, false) {
+                        state.open_hif_dialog();
+                    }
+                }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::Touch(touch) if touch.phase == winit::event::TouchPhase::Ended => {
+                if state.register_tap(touch.location, true) {
+                    state.open_hif_dialog();
+                }
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 state.modifiers = modifiers.state();
             }
@@ -810,6 +852,8 @@ impl ApplicationHandler<UserEvent> for App {
             {
                 state.open_hif_dialog()
             }
+
+            
             // Render on demand rather than spinning a continuous redraw loop.
             WindowEvent::RedrawRequested => state.render(),
             _ => {}
