@@ -1,35 +1,15 @@
 [package]
 name = "simple_HDR_HIF_viewer"
 version = "0.3.0"
-<<<<<<< HEAD
-authors = ["Robert Brondijk <robert@brondijk.com>"]
-license = "MIT"
-=======
->>>>>>> zoom
 edition = "2024"
 publish = false
 
-
-# `unsafe_code` is required for `#[no_mangle]`, disable workspace lints to workaround lint error.
-# [lints]
-# workspace = true
-
-[lib]
-# cdylib is required for Android, lib is required for desktop
-crate-type = ["cdylib", "lib"]
-
+[lints]
 
 [lib]
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-<<<<<<< HEAD
-
-half = { version = "2.7.1", features = ["bytemuck"] }
-bytemuck = "1.25.2"
-heic-decoder = "0.1.0"
-numrs2 = "0.4.1"
-=======
 wgpu =   "31.0.1"
 winit = { version = "0.30.8", features = ["android-native-activity"] }
 bytemuck = "1"
@@ -67,67 +47,20 @@ web-sys = { version = "0.3.104", features = [
 ] }
 
 numrs2  = "0.4.1" # only if you're loading from a numrs2 Array
->>>>>>> zoom
 rayon = "1" # optional, only for the parallel packing version
 
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "bmp", "webp"] }
-wide = "1.7.1"
-enough = "0.4"
 
-<<<<<<< HEAD
-
-# Our ultrahdr crates
-#ultrahdr-rs = "0.3.4"
-ultrahdr-core = { version = "0.4.0", default-features = false }
-
-
-zenjpeg = { version = "0.8.4", features = ["ultrahdr", "decoder"] }
-
-oxideav-pixfmt = "0.1.13"
-
-
-
-eframe = {version="0.37.0", default-features = false, features = [
-  "default_fonts",
-  "wgpu",
-  "android-native-activity",
-] }
-
-egui_extras = {version = "0.37.0", features = ["default", "image"] }
-
-#log = { version = "0.4.35", features = ["std"] }
-winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
-robius-file-picker = "0.3.1"
-jni = "0.22.4"
-
-
-=======
 heic-decoder = "0.1.0"
 
 
 [package.metadata.android.sdk]
 min_sdk_version = 23
 target_sdk_version = 33
->>>>>>> zoom
 
 
 [target.'cfg(target_os = "android")'.dependencies]
 robius-android-env = "0.2.0"
-<<<<<<< HEAD
-jni = "0.22.4"
-
-[patch.crates-io]
-robius-android-env = { path = "vendor/robius-android-env" }
-egui-wgpu = { path = "vendor/egui-wgpu" }
-
-
-
-[package.metadata.android.sdk]
-min_sdk_version = 26
-target_sdk_version = 35
-=======
 
 [patch.crates-io]
 robius-android-env = { path = "vendor/robius-android-env" }
 winit = { path = "vendor/winit" }
->>>>>>> zoom

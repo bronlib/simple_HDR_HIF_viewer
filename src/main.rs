@@ -1,13 +1,3 @@
-<<<<<<< HEAD
-use simple_HDR_HIF_viewer::{MyApp, eframe_native_options};
-
-fn main() -> eframe::Result {
-    eframe::run_native(
-        "Simple_HDR_HIF_viewer",
-        eframe_native_options(),
-        Box::new(|cc| Ok(Box::new(MyApp::new(cc)))),
-    )
-=======
 //! Displays an HIF image through an HDR-capable wgpu surface.
 //!
 //! The decoder supplies linear BT.2020 pixels. The fragment shader converts
@@ -1077,7 +1067,6 @@ fn run(event_loop: EventLoop<UserEvent>) {
         use winit::platform::web::EventLoopExtWebSys;
         event_loop.spawn_app(app);
     }
->>>>>>> zoom
 }
 
 #[cfg(target_os = "android")]

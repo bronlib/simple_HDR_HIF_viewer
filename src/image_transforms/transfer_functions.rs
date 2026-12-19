@@ -1,8 +1,10 @@
 use numrs2::array::Array;
 
-use super::color_transforms::{BT709, BT2020, DCIP3, Mappings, Pipeline, Primaries, Transform};
+use super::color_transforms::{Transform, Mappings, Primaries, Pipeline, BT2020, BT709, DCIP3};
 
-use super::image_array::{ColorError, ImageArray};
+
+
+use super::image_array::{ImageArray, ColorError};
 // ============================================================
 // Per-value transforms: transfer functions and arbitrary closures
 // ============================================================
@@ -21,40 +23,24 @@ impl<F: Fn(f64) -> f64> Transform for Map<F> {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Transfer {
-    Hlg,        // BT.2100 HLG, scene-referred, no OOTF
-    Pq,         // SMPTE ST 2084; linear side normalized so 1.0 = 10000 nits
-    Srgb,       // piecewise sRGB
+    Hlg, // BT.2100 HLG, scene-referred, no OOTF
+    Pq, // SMPTE ST 2084; linear side normalized so 1.0 = 10000 nits
+    Srgb, // piecewise sRGB
     Gamma(f64), // pure power law, e.g. Gamma(2.4)
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Direction {
-    EOTF,
-    OETF,
-}
+enum Direction { EOTF, OETF }
 
 /// A transfer function in one direction, usable as a pipeline step.
 #[derive(Clone, Copy, Debug)]
-pub struct TransferStep {
-    tf: Transfer,
-    dir: Direction,
-}
+pub struct TransferStep { tf: Transfer, dir: Direction }
 
 impl Transfer {
     /// signal -> linear (HLG: inverse OETF, PQ: EOTF, sRGB/gamma: EOTF)
-    pub fn eotf(self) -> TransferStep {
-        TransferStep {
-            tf: self,
-            dir: Direction::EOTF,
-        }
-    }
+    pub fn eotf(self) -> TransferStep { TransferStep { tf: self, dir: Direction::EOTF } }
     /// linear -> signal (HLG: OETF, PQ: inverse EOTF, sRGB/gamma: OETF)
-    pub fn oetf(self) -> TransferStep {
-        TransferStep {
-            tf: self,
-            dir: Direction::OETF,
-        }
-    }
+    pub fn oetf(self) -> TransferStep { TransferStep { tf: self, dir: Direction::OETF } }
 
     fn eval(self, dir: Direction, v: f64) -> f64 {
         match (self, dir) {
@@ -86,9 +72,7 @@ impl Transform for TransferStep {
 // ---- the curves (private) ----
 
 /// Sign-preserving power, so out-of-gamut negatives don't become NaN.
-fn spow(v: f64, p: f64) -> f64 {
-    v.signum() * v.abs().powf(p)
-}
+fn spow(v: f64, p: f64) -> f64 { v.signum() * v.abs().powf(p) }
 
 // HLG (BT.2100)
 const HA: f64 = 0.178_832_77;
@@ -97,19 +81,11 @@ const HC: f64 = 0.559_910_73; // 0.5 - a*ln(4a)
 
 fn hlg_eotf(e: f64) -> f64 {
     let e = e.max(0.0);
-    if e <= 0.5 {
-        e * e / 3.0
-    } else {
-        (((e - HC) / HA).exp() + HB) / 12.0
-    }
+    if e <= 0.5 { e * e / 3.0 } else { (((e - HC) / HA).exp() + HB) / 12.0 }
 }
 fn hlg_oetf(l: f64) -> f64 {
     let l = l.max(0.0);
-    if l <= 1.0 / 12.0 {
-        (3.0 * l).sqrt()
-    } else {
-        HA * (12.0 * l - HB).ln() + HC
-    }
+    if l <= 1.0 / 12.0 { (3.0 * l).sqrt() } else { HA * (12.0 * l - HB).ln() + HC }
 }
 
 // PQ (ST 2084)
@@ -131,26 +107,20 @@ fn pq_oetf(y: f64) -> f64 {
 // sRGB
 fn srgb_eotf(v: f64) -> f64 {
     let a = v.abs();
-    let l = if a <= 0.04045 {
-        a / 12.92
-    } else {
-        ((a + 0.055) / 1.055).powf(2.4)
-    };
+    let l = if a <= 0.04045 { a / 12.92 } else { ((a + 0.055) / 1.055).powf(2.4) };
     l.copysign(v)
 }
 fn srgb_oetf(l: f64) -> f64 {
     let a = l.abs();
-    let v = if a <= 0.003_130_8 {
-        12.92 * a
-    } else {
-        1.055 * a.powf(1.0 / 2.4) - 0.055
-    };
+    let v = if a <= 0.003_130_8 { 12.92 * a } else { 1.055 * a.powf(1.0 / 2.4) - 0.055 };
     v.copysign(l)
 }
 
+
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+use super::*;
     use numrs2::prelude as np;
 
     fn create_array() -> np::Array<f32> {
@@ -165,23 +135,26 @@ mod tests {
         np::Array::from_vec(rgb).reshape(&[h, w, 3])
     }
 
-    #[test]
-    fn see_working() -> Result<(), ColorError> {
-        /////‐-----
-        let bt2020 = Mappings::new(&BT2020)?;
-        let bt709 = Mappings::new(&BT709)?;
 
-        let pipeline = Pipeline::new()
-            .then(Transfer::Hlg.eotf()) // signal -> scene-linear
-            .then(bt2020.rgb_to_xyz())
-            .then(bt709.xyz_to_rgb())
-            .then(Map(|x: f64| x.clamp(0.0, 1.0))) // explicit, optional clip step
-            .then(Transfer::Srgb.oetf()); // linear -> display signal
+#[test]
+fn see_working()-> Result<(), ColorError>{
 
-        let rgb_array_f32 = create_array();
-        let img = ImageArray::from_f32(&rgb_array_f32).expect("Cant get image"); // shape checked here, once
+/////‐-----
+let bt2020 = Mappings::new(&BT2020)?;
+let bt709 = Mappings::new(&BT709)?;
 
-        let out = pipeline.apply(&img).expect("pipeline failure");
-        Ok(())
-    }
+let pipeline = Pipeline::new()
+    .then(Transfer::Hlg.eotf()) // signal -> scene-linear
+    .then(bt2020.rgb_to_xyz())
+    .then(bt709.xyz_to_rgb())
+    .then(Map(|x:f64| x.clamp(0.0, 1.0))) // explicit, optional clip step
+    .then(Transfer::Srgb.oetf()); // linear -> display signal
+
+    let rgb_array_f32 =create_array();
+    let img = ImageArray::from_f32(&rgb_array_f32).expect("Cant get image"); // shape checked here, once
+
+    let out = pipeline.apply(&img).expect("pipeline failure");
+    Ok(())
+
+}
 }

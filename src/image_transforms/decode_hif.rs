@@ -11,18 +11,13 @@ use crate::image_transforms::filters::{upsample_420, upsample_422};
 use crate::image_transforms::transfer_functions::Transfer;
 
 pub struct RgbImageNits {
-    pub width: u32,
-    pub height: u32,
-    pub rgba16: Vec<half::f16>,
-    pub source_peak_nits: f32,
-}
-impl RgbImageNits {
-    pub fn clone(&self) -> RgbImageNits {
-        todo!()
-    }
+    pub  width: u32,
+    pub  height: u32,
+    pub  rgba16: Vec<half::f16>,
+    pub  source_peak_nits: f32,
 }
 
-pub fn decode_heif2yuv_e_domain(
+pub  fn decode_heif2yuv_e_domain(
     name: &PathBuf,
 ) -> Result<(Option<ColorInfo>, ImageArray), Box<dyn std::error::Error>> {
     let data = fs::read(&name)?;
@@ -144,7 +139,10 @@ pub fn decode_heif2rgb_o_domain(
     }
 }
 
-pub fn create_decoded_hif(path: &PathBuf) -> Result<RgbImageNits, String> {
+
+pub fn create_decoded_hif( path: &PathBuf)-> Result<RgbImageNits, String>{
+
+
     let (decoded, source_transfer) =
         decode_heif2rgb_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
     let source_peak_nits: f32 = match source_transfer.unwrap_or(13) {
@@ -154,12 +152,14 @@ pub fn create_decoded_hif(path: &PathBuf) -> Result<RgbImageNits, String> {
     };
 
     let (w, h, rgba16) = decoded.to_half_f16();
-    let width: u32 = w as u32;
-    let height: u32 = h as u32;
+    let width:u32 = w as u32;
+    let height:u32 = h as u32;
     Ok(RgbImageNits {
         width,
         height,
         rgba16,
         source_peak_nits,
     })
+    
 }
+
