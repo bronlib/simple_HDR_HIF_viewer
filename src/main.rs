@@ -323,7 +323,7 @@ impl State {
             .request_device(&wgpu::DeviceDescriptor {
                 // Android GPUs may expose only the 16 KiB uniform binding minimum.
                 #[cfg(target_os = "android")]
-                required_limits: wgpu::Limits::downlevel_defaults(),
+                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
                 ..Default::default()
             })
             .await

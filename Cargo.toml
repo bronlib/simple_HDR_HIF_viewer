@@ -56,3 +56,11 @@ heic-decoder = "0.1.0"
 [package.metadata.android.sdk]
 min_sdk_version = 23
 target_sdk_version = 33
+
+
+[target.'cfg(target_os = "android")'.dependencies]
+robius-android-env = "0.2.0"
+
+[patch.crates-io]
+robius-android-env = { path = "vendor/robius-android-env" }
+winit = { path = "vendor/winit" }

@@ -2546,8 +2546,6 @@ dependencies = [
 [[package]]
 name = "robius-android-env"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "087fcb3061ccc432658a605cb868edd44e0efb08e7a159b486f02804a7616bef"
 dependencies = [
  "jni 0.21.1",
  "ndk-context",
@@ -2944,6 +2942,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "pollster 1.0.3",
  "rayon",
+ "robius-android-env",
  "robius-file-picker",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -4030,8 +4029,6 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
 dependencies = [
  "ahash",
  "android-activity",
