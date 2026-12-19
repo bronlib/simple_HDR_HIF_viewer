@@ -10,15 +10,15 @@
 //! hdr10`; on the web: a `?mode=` query parameter) — to force a particular color
 //! space instead of auto-picking.
 //! Set `WGPU_BACKEND=vulkan` to force the backend.
-mod image_transforms;
+use simple_HDR_HIF_viewer::image_transforms;
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::sync::mpsc::RecvError;
+
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 use robius_file_picker::{FileDialog, LocalFile};
 
 use image_transforms::decode_hif::{decode_heif2rgb_o_domain, create_decoded_hif, RgbImageNits};
@@ -41,28 +41,25 @@ use winit::{
 mod macos;
 
 #[cfg(not(target_arch = "wasm32"))]
-fn open_robius_dialog()->Result<LocalFile, RecvError> {
-    let (path_tx, path_rx) = std::sync::mpsc::channel();
-
-    FileDialog::new()
+fn open_robius_dialog(proxy: EventLoopProxy<UserEvent>) {
+    if let Err(err) = FileDialog::new()
         .add_filter("HIF pictures", &["HIF", "heif", "heic"])
         .pick_file(move |result| {
-            if let Ok(Some(file)) = result {
-                match file.into_local_file() {
+            match result {
+                Ok(Some(file)) => match file.into_local_file() {
                     Ok(local_file) => {
-                        let _ = path_tx.send(local_file);
+                        let _ = proxy.send_event(UserEvent::FileSelected(local_file));
                     }
-                    Err(err) => eprintln!("Could not access selected file: {err}"),
-                }
+                    Err(err) => eprintln!("File access failed: {err}"),
+                },
+                Ok(None) => {}
+                Err(err) => eprintln!("File picker failed: {err}"),
             }
         })
-        .expect("failed to show file dialog");
-
-    path_rx.recv()
-
+    {
+        eprintln!("Could not open file picker: {err}");
+    }
 }
-
-
 /// Print to stdout on native, the developer console on the web.
 fn report(msg: impl std::fmt::Display) {
     #[cfg(not(target_arch = "wasm32"))]
@@ -285,6 +282,7 @@ struct State {
     params_buffer: wgpu::Buffer,
     image_texture: wgpu::Texture,
     modifiers: ModifiersState,
+    event_proxy: EventLoopProxy<UserEvent>,
     #[cfg(not(target_arch = "wasm32"))]
     cursor_position: Option<winit::dpi::PhysicalPosition<f64>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -298,6 +296,7 @@ impl State {
         window: Arc<Window>,
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
+        event_proxy: EventLoopProxy<UserEvent>,
     ) -> State {
 
         // GOOD Result:
@@ -400,7 +399,7 @@ impl State {
             choice.format, choice.color_space,
         ));
         window.set_title(&format!(
-            "wgpu HDR image — Ctrl+O — {:?} + {:?}",
+            "wgpu HDR HIF Viewer — {:?} + {:?}",
             choice.format, choice.color_space
         ));
 
@@ -418,11 +417,13 @@ impl State {
         };
         surface.configure(&device, &config);
 
-        let localfile = open_robius_dialog();
-        let selected_file : LocalFile = localfile.expect("failed to find file");
-        let image_path =  selected_file.path().to_path_buf();
-
-        let decoded = create_decoded_hif(&image_path).expect("failed to decode A6704205.HIF");
+        // Start with a black texture while the asynchronous picker is open.
+        let decoded = RgbImageNits {
+            width: 1,
+            height: 1,
+            rgba16: [0.0, 0.0, 0.0, 1.0].map(half::f16::from_f32).to_vec(),
+            source_peak_nits: 0.0,
+        };
         let image_width = decoded.width;
         let image_height = decoded.height;
         let source_peak_nits = decoded.source_peak_nits;
@@ -548,6 +549,7 @@ impl State {
             params_buffer,
             image_texture,
             modifiers: ModifiersState::empty(),
+            event_proxy,
             #[cfg(not(target_arch = "wasm32"))]
             cursor_position: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -604,7 +606,7 @@ impl State {
             |name| name.to_string_lossy().into_owned(),
         );
         self.window
-            .set_title(&format!("wgpu HDR — {title} — Ctrl+O"));
+            .set_title(&format!("wgpu HDR HIF Viewer — {title} — double tap to select file"));
         self.window.request_redraw();
         Ok(())
     }
@@ -624,19 +626,8 @@ impl State {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn open_hif_dialog(&mut self) {
-        
-        let localfile = open_robius_dialog();
-        let Ok(selected_file) = localfile else { return };
-        let path = selected_file.path().to_path_buf();
-        match self.load_hif(&path) {
-            Ok(()) => report(format_args!("Loaded image: {}", path.display())),
-            Err(error) => report(format_args!("Could not load {}: {error}", path.display())),
-        }
-      
+        open_robius_dialog(self.event_proxy.clone());
     }
-
-
-
     /// Re-query the display HDR info and log it if it changed.
     ///
     /// `display_hdr_info` is a point-in-time read, so re-query when the display
@@ -702,16 +693,26 @@ enum UserEvent {
     /// The async setup finished; carries the initialized `State`. Boxed to keep
     /// the event small (`State` is large).
     Initialized(Box<State>),
+    #[cfg(not(target_arch = "wasm32"))]
+    FileSelected(LocalFile),
     /// macOS: the display configuration changed, so re-query the HDR info. See
     /// [`macos::observe_screen_parameter_changes`].
     #[cfg(target_os = "macos")]
     ScreenParametersChanged,
+
+    
 }
+
+
 
 struct App {
     /// Taken on the first `resumed` call so initialization happens once.
     proxy: Option<EventLoopProxy<UserEvent>>,
     state: Option<State>,
+    #[cfg(target_os = "android")]
+    selected_file: Option<LocalFile>,
+    #[cfg(target_os = "android")]
+    picker_requested: bool,
     /// macOS: holds the screen-change observer so it stays registered for the
     /// app's lifetime (dropping it removes the observer).
     #[cfg(target_os = "macos")]
@@ -720,6 +721,15 @@ struct App {
 
 impl ApplicationHandler<UserEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        let proxy = {
+            if self.state.is_some() {
+                return;
+            }
+            let Some(proxy) = self.proxy.as_ref().cloned() else { return };
+            proxy
+        };
+        #[cfg(not(target_os = "android"))]
         let Some(proxy) = self.proxy.take() else {
             return;
         };
@@ -737,7 +747,7 @@ impl ApplicationHandler<UserEvent> for App {
             not(target_arch = "wasm32"),
             expect(unused_mut, reason = "wasm32 re-assigns to specify canvas")
         )]
-        let mut attributes = Window::default_attributes().with_title("wgpu HDR image — Ctrl+O");
+        let mut attributes = Window::default_attributes().with_title("wgpu HDR HIF Viewer; double tap to select picture ");
 
         #[cfg(target_arch = "wasm32")]
         {
@@ -770,10 +780,27 @@ impl ApplicationHandler<UserEvent> for App {
         // The async tail (adapter, device, pipeline) runs off the main thread
         // (native) or in the browser event loop (web); the finished `State`
         // arrives back on the main thread via `user_event`.
+        #[cfg(target_os = "android")]
+        {
+            // Complete initialization before returning to the Android lifecycle.
+            // No worker may retain the native window surface after suspension.
+            let state = pollster::block_on(State::new(window, instance, surface, proxy));
+            self.user_event(event_loop, UserEvent::Initialized(Box::new(state)));
+        }
+        #[cfg(not(target_os = "android"))]
         spawn(async move {
-            let state = State::new(window, instance, surface).await;
+            let state = State::new(window, instance, surface, proxy.clone()).await;
             let _ = proxy.send_event(UserEvent::Initialized(Box::new(state)));
         });
+    }
+
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            // Dropping State releases the wgpu surface and its GPU resources.
+            // The selected file stays alive for the next resume.
+            self.state = None;
+        }
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
@@ -790,6 +817,21 @@ impl ApplicationHandler<UserEvent> for App {
 
                 state.window.request_redraw();
                 self.state = Some(state);
+                #[cfg(target_os = "android")]
+                if let Some(state) = self.state.as_mut() {
+                    if let Some(file) = self.selected_file.as_ref() {
+                        if let Err(err) = state.load_hif(&file.path().to_path_buf()) {
+                            eprintln!("Could not restore image: {err}");
+                        }
+                    } else if !self.picker_requested {
+                        self.picker_requested = true;
+                        state.open_hif_dialog();
+                    }
+                }
+                #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
+                if let Some(state) = self.state.as_mut() {
+                    state.open_hif_dialog();
+                }
             }
             // macOS: the screen changed (HDR toggled, brightness moved, monitor
             // switched). Re-query — the headroom can change our tone-map target.
@@ -799,6 +841,26 @@ impl ApplicationHandler<UserEvent> for App {
                     state.requery_display_hdr_info("macOS screen-parameters notification");
                     state.window.request_redraw();
                 }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            UserEvent::FileSelected(file) => {
+                let path = file.path().to_path_buf();
+                let mut loaded = false;
+                if let Some(state) = self.state.as_mut() {
+                    match state.load_hif(&path) {
+                        Ok(()) => {
+                            loaded = true;
+                            state.window.request_redraw();
+                        }
+                        Err(err) => eprintln!("Image loading failed: {err}"),
+                    }
+                }
+                #[cfg(target_os = "android")]
+                if loaded || self.state.is_none() {
+                    self.selected_file = Some(file);
+                }
+                #[cfg(not(target_os = "android"))]
+                let _ = loaded;
             }
         }
     }
@@ -861,6 +923,7 @@ impl ApplicationHandler<UserEvent> for App {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     env_logger::init();
@@ -868,10 +931,18 @@ fn main() {
     std::panic::set_hook(Box::new(console_error_panic_hook::hook));
 
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().unwrap();
+    run(event_loop);
+}
+
+fn run(event_loop: EventLoop<UserEvent>) {
     event_loop.set_control_flow(ControlFlow::Wait);
     let app = App {
         proxy: Some(event_loop.create_proxy()),
         state: None,
+        #[cfg(target_os = "android")]
+        selected_file: None,
+        #[cfg(target_os = "android")]
+        picker_requested: false,
         #[cfg(target_os = "macos")]
         screen_observer: None,
     };
@@ -886,4 +957,18 @@ fn main() {
         use winit::platform::web::EventLoopExtWebSys;
         event_loop.spawn_app(app);
     }
+}
+
+#[cfg(target_os = "android")]
+fn main() {}
+
+#[cfg(target_os = "android")]
+pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+
+    let event_loop = EventLoop::<UserEvent>::with_user_event()
+        .with_android_app(app)
+        .build()
+        .expect("failed to create Android event loop");
+    run(event_loop);
 }

@@ -6,6 +6,9 @@ publish = false
 
 [lints]
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [dependencies]
 wgpu =   "31.0.1"
 winit = { version = "0.30.8", features = ["android-native-activity"] }
@@ -18,7 +21,7 @@ robius-file-picker = "0.3.1"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11"
 pollster = "1.0"
-rfd = "0.15"
+
 
 # macOS: observe screen-parameter changes to re-query HDR info (winit has no event for it).
 [target.'cfg(target_os = "macos")'.dependencies]
