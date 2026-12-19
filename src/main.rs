@@ -293,6 +293,8 @@ struct State {
     #[cfg(not(target_arch = "wasm32"))]
     cursor_position: Option<winit::dpi::PhysicalPosition<f64>>,
     #[cfg(not(target_arch = "wasm32"))]
+    mouse_panning: bool,
+    #[cfg(not(target_arch = "wasm32"))]
     last_tap: Option<(std::time::Instant, winit::dpi::PhysicalPosition<f64>, bool)>,
     /// The most recent display info, so a re-query only logs on change.
     last_hdr_info: wgpu::DisplayHdrInfo,
@@ -572,6 +574,8 @@ impl State {
             #[cfg(not(target_arch = "wasm32"))]
             cursor_position: None,
             #[cfg(not(target_arch = "wasm32"))]
+            mouse_panning: false,
+            #[cfg(not(target_arch = "wasm32"))]
             last_tap: None,
             // Seeded by the first main-thread query in `user_event`.
             last_hdr_info: wgpu::DisplayHdrInfo::default(),
@@ -618,6 +622,19 @@ impl State {
         }
         self.zoom = zoom;
         self.update_view();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn screen_point(&self, p: winit::dpi::PhysicalPosition<f64>) -> [f32; 2] {
+        [p.x as f32 / self.config.width.max(1) as f32,
+         p.y as f32 / self.config.height.max(1) as f32]
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pan_mouse(&mut self, from: winit::dpi::PhysicalPosition<f64>, to: winit::dpi::PhysicalPosition<f64>) {
+        if self.zoom > 1.0 {
+            self.move_view(self.screen_point(from), self.screen_point(to), 1.0);
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -996,11 +1013,37 @@ impl ApplicationHandler<UserEvent> for App {
             // Wayland or web, so they won't react (see `requery_display_hdr_info`).
             WindowEvent::Moved(_) => state.requery_display_hdr_info("window moved"),
             #[cfg(not(target_arch = "wasm32"))]
-            WindowEvent::CursorMoved { position, .. } => state.cursor_position = Some(position),
+            WindowEvent::CursorMoved { position, .. } => {
+                if state.mouse_panning {
+                    if let Some(previous) = state.cursor_position {
+                        state.pan_mouse(previous, position);
+                    }
+                }
+                state.cursor_position = Some(position);
+            }
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::CursorLeft { .. } => {
                 state.cursor_position = None;
+                state.mouse_panning = false;
                 state.last_tap = None;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::MouseInput { state: button_state, button: winit::event::MouseButton::Right, .. } => {
+                state.mouse_panning = button_state == ElementState::Pressed;
+                state.last_tap = None;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::MouseWheel { delta, .. } => {
+                use winit::event::MouseScrollDelta;
+                let steps = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(p) => (p.y / 100.0) as f32,
+                };
+                if steps.is_finite() {
+                    let point = state.cursor_position.map(|p| state.screen_point(p)).unwrap_or([0.5, 0.5]);
+                    let ratio = (steps.clamp(-10.0, 10.0) * 1.15_f32.ln()).exp();
+                    state.move_view(point, point, ratio);
+                }
             }
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::MouseInput { state: ElementState::Released, button: winit::event::MouseButton::Left, .. } => {
