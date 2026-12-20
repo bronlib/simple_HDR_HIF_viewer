@@ -14,7 +14,7 @@ wgpu =   "31.0.1"
 winit = { version = "0.30.8", features = ["android-native-activity"] }
 bytemuck = "1"
 half = { version = "2", features = ["bytemuck"] }
-heic-decoder = "0.1.0"
+heic-decoder = "0.1.1"
 numrs2 = "0.4.1"
 robius-file-picker = "0.3.1"
 
