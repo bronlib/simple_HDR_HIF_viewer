@@ -10,12 +10,16 @@ use super::image_array::{ColorError, ImageArray, triplet2numrs2};
 use crate::image_transforms::filters::{upsample_420, upsample_422};
 use crate::image_transforms::transfer_functions::Transfer;
 
+use crate::image_transforms::decode_heic::decode_heic_o_domain;
+
 pub struct RgbImageNits {
     pub  width: u32,
     pub  height: u32,
     pub  rgba16: Vec<half::f16>,
     pub  source_peak_nits: f32,
 }
+
+
 
 pub  fn decode_heif2yuv_e_domain(
     name: &PathBuf,
@@ -143,8 +147,10 @@ pub fn decode_heif2rgb_o_domain(
 pub fn create_decoded_hif( path: &PathBuf)-> Result<RgbImageNits, String>{
 
 
+    //let (decoded, source_transfer) = decode_heif2rgb_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
+
     let (decoded, source_transfer) =
-        decode_heif2rgb_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
+        decode_heic_o_domain(&path.to_path_buf()).map_err(|error| error.to_string())?;
     let source_peak_nits: f32 = match source_transfer.unwrap_or(13) {
         16 => 10_000.0, // PQ EOTF output is normalized to 10,000 nits.
         18 => 1_000.0,  // HLG scene-light output is normalized to 1,000 nits here.

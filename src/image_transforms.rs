@@ -2,6 +2,7 @@
 
 pub mod color_transforms;
 pub mod decode_hif;
+pub mod decode_heic;
 pub mod filters;
 pub mod image_array;
 pub mod transfer_functions;
