@@ -15,6 +15,7 @@ winit = { version = "0.30.8", features = ["android-native-activity"] }
 bytemuck = "1"
 half = { version = "2", features = ["bytemuck"] }
 heic-decoder = "0.1.0"
+heic-rs      = "0.1.5"
 numrs2 = "0.4.1"
 robius-file-picker = "0.3.1"
 
